@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createMockRoom } from "@baditaflorin/mesh-common/testing";
-import { Feature } from "../../src/Feature";
+import { countWords, Feature } from "../../src/Feature";
 import { config } from "../../src/config";
 
 describe("Feature (component)", () => {
@@ -19,5 +19,28 @@ describe("Feature (component)", () => {
     render(<Feature room={null} config={config} />);
     expect(screen.getByText(/joining the room now/i)).toBeInTheDocument();
     expect(screen.getByText(/agreement board stays visible/i)).toBeInTheDocument();
+  });
+
+  it("counts words, not letters", () => {
+    expect(countWords("ok!")).toBe(1);
+    expect(countWords("  No   phones ")).toBe(2);
+    expect(countWords("Step up, step back.")).toBe(4);
+  });
+
+  it("asks for three words and then shows every rule at the top, not only three", () => {
+    render(<Feature room={createMockRoom()} config={config} />);
+    const share = (text: string) => {
+      fireEvent.change(screen.getByRole("textbox", { name: "What would help this group?" }), {
+        target: { value: text },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Share norm" }));
+    };
+    share("ok!");
+    expect(screen.getByText(/at least three words/i)).toBeInTheDocument();
+    expect(screen.getByText("0 saved")).toBeInTheDocument();
+
+    for (const n of ["one", "two", "three", "four"]) share(`This is rule ${n}`);
+    const preview = screen.getByRole("region", { name: "What this room has agreed to" });
+    expect(within(preview).getAllByRole("listitem")).toHaveLength(4);
   });
 });
