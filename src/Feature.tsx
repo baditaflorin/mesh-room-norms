@@ -22,6 +22,8 @@ const STARTERS = [
   "Assume good intent, ask for clarity.",
 ] as const;
 
+const MIN_WORDS = 3;
+
 export function isValidNorm(value: unknown): value is Norm {
   const item = value as Partial<Norm>;
   return Boolean(
@@ -35,6 +37,13 @@ export function isValidNorm(value: unknown): value is Norm {
     item.author.length <= 64 &&
     Number.isFinite(item.createdAt),
   );
+}
+
+/** Words, not letters. Segmenter also counts the words of languages that do not write spaces. */
+export function countWords(text: string): number {
+  if (typeof Intl.Segmenter !== "function") return text.split(/\s+/).filter(Boolean).length;
+  const parts = new Intl.Segmenter(undefined, { granularity: "word" }).segment(text);
+  return [...parts].filter((part) => part.isWordLike).length;
 }
 
 function createNorm(text: string, author: string): Norm {
@@ -56,7 +65,7 @@ export function Feature({ room, config }: Props) {
 
   const add = (nextText = text) => {
     const value = nextText.trim();
-    if (value.length < 3) {
+    if (countWords(value) < MIN_WORDS) {
       setNotice("Use at least three words so the agreement is clear.");
       return;
     }
@@ -78,8 +87,6 @@ export function Feature({ room, config }: Props) {
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
     document.getElementById("norm-text")?.focus();
   };
-
-  const previewNorms = sortedNorms.slice(0, 3);
 
   return (
     <main className="norms-page">
@@ -109,9 +116,9 @@ export function Feature({ room, config }: Props) {
                 ? "What this room has agreed to"
                 : "Start with one useful agreement"}
             </h2>
-            {previewNorms.length ? (
+            {sortedNorms.length ? (
               <ul>
-                {previewNorms.map((norm) => (
+                {sortedNorms.map((norm) => (
                   <li key={norm.id}>{norm.text}</li>
                 ))}
               </ul>
@@ -158,12 +165,7 @@ export function Feature({ room, config }: Props) {
               placeholder="e.g. Step up, step back"
             />
           </label>
-          <MeshButton
-            size="lg"
-            fullWidth
-            onClick={() => add()}
-            disabled={!room || text.trim().length < 3}
-          >
+          <MeshButton size="lg" fullWidth onClick={() => add()} disabled={!room || !text.trim()}>
             Share norm
           </MeshButton>
           <p className="notice" role="status" aria-live="polite">
